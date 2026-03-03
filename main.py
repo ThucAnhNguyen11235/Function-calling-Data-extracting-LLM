@@ -55,10 +55,29 @@ TOOLS = [
         "properties":{"sql":{"type":"string"}},
         "required":["sql"]
     }),
-    tool_schema("insert_records","Insert extracted dialogue records into DB.",{
-        "type":"object",
-        "properties":{"records":{"type":"array","items":{"type":"object"}}},
-        "required":["records"]
+    tool_schema(
+    "insert_records",
+    "Insert records into the SQLite database table customer_information. You MUST provide 'records' as a list of objects.",
+    {
+        "type": "object",
+        "properties": {
+            "records": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "agent_name": {"type": "string"},
+                        "customer_email": {"type": "string"},
+                        "customer_order": {"type": "string"},
+                        "customer_phone": {"type": "string"},
+                        "customer_sentiment": {"type": "string", "enum": ["happy", "frustrated"]}
+                    },
+                    "required": ["agent_name", "customer_sentiment"]
+                },
+                "minItems": 1
+            }
+        },
+        "required": ["records"]
     }),
 ]
 

@@ -1,8 +1,6 @@
 from dataclasses import dataclass
 import sqlite3
 
-DB = "extracted.db"
-
 @dataclass
 class Record:
     agent_name: str
@@ -11,21 +9,27 @@ class Record:
     customer_phone: str
     customer_sentiment: str
 
-def insert_records(records: list[dict]):
-    """Insert extracted customer records into DB."""
-    with sqlite3.connect(DB) as conn:
-        conn.execute("""
-        CREATE TABLE IF NOT EXISTS customer_information(
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          agent_name TEXT,
-          customer_email TEXT,
-          customer_order TEXT,
-          customer_phone TEXT,
-          customer_sentiment TEXT
-        );
-        """)
 
+from tools.db import DB, init_db
+
+def insert_records(records=None, **kwargs):
+    init_db()
+
+    if records is None:
+        records = kwargs.get("records")
+
+    if records is None:
+        return {"error": "missing records"}
+
+    if isinstance(records, dict):
+        records = [records]
+
+    with sqlite3.connect(DB) as conn:
         for r in records:
+            sent = (r.get("customer_sentiment", "") or "").strip().lower()
+            if sent not in {"happy", "frustrated"}:
+                sent = "frustrated"
+
             conn.execute("""
               INSERT INTO customer_information
               (agent_name, customer_email, customer_order, customer_phone, customer_sentiment)
@@ -35,8 +39,10 @@ def insert_records(records: list[dict]):
                 r.get("customer_email",""),
                 r.get("customer_order",""),
                 r.get("customer_phone",""),
-                r.get("customer_sentiment",""),
+                sent,
             ))
         conn.commit()
 
-    return {"inserted": len(records)}
+        total = conn.execute("SELECT COUNT(*) FROM customer_information").fetchone()[0]
+
+    return {"inserted": len(records), "total_rows_now": total, "db_path": DB}
