@@ -10,10 +10,10 @@ class Record:
     customer_sentiment: str
 
 
-from tools.db import DB, init_db
+from tools.db import DB, initialize_db
 
 def insert_records(records=None, **kwargs):
-    init_db()
+    initialize_db()
 
     if records is None:
         records = kwargs.get("records")

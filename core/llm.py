@@ -12,16 +12,18 @@ def _get_client() -> OpenAI:
         _client = OpenAI(api_key=api_key)
     return _client
 
-def call_llm_with_tools(user_msg: str, tools_schema: list[dict]):
+def call_llm_with_tools(messages: list[dict], tools_schema: list[dict]):
     """
     Calls OpenAI Chat Completions with tool calling enabled.
     Returns the raw response object.
     """
     client = _get_client()
+
     resp = client.chat.completions.create(
-        model="gpt-4o-mini",
-        messages=[{"role": "user", "content": user_msg}],
-        tools=tools_schema,
-        tool_choice="auto",
-    )
+    model="gpt-4o-mini",
+    messages=messages,
+    tools=tools_schema,
+    tool_choice="auto",
+)
+
     return resp

@@ -9,10 +9,11 @@ from tools.plotting import plot_line, PLOT_TOOL
 from tools.drawing import draw_clown_face, draw_tie
 from tools.apis import get_joke
 from tools.web_search import web_search
-from tools.db import execute_sql
-from tools.dialog_pipeline import insert_records
 from tools.extract import extract_name_address_pairs
-
+from tools.db import initialize_db, execute_sql
+from tools.knowledge import update_knowledge
+from tools.dialog_extract import extract_customer_fields
+from tools.dialog_io import load_dialog_file
 def tool_schema(name, desc, params):
     return {"type":"function","function":{"name":name,"description":desc,"parameters":params}}
 
@@ -55,14 +56,41 @@ TOOLS = [
         "properties":{"sql":{"type":"string"}},
         "required":["sql"]
     }),
+    
     tool_schema(
-    "insert_records",
-    "Insert records into the SQLite database table customer_information. You MUST provide 'records' as a list of objects.",
+    "initialize_db",
+    "Initialize the SQLite database and create the customer_information table.",
+    {"type": "object", "properties": {}}
+),
+
+tool_schema(
+    "load_dialog_file",
+    "Load a dialogue text file (default data/dialog.txt) and return its content.",
+    {
+        "type": "object",
+        "properties": {"filepath": {"type": "string"}},
+    }
+),
+
+tool_schema(
+    "extract_customer_fields",
+    "Extract customer support fields from a dialogue and return JSON: {records:[{agent_name, customer_email, customer_order, customer_phone, customer_sentiment}]}",
+    {
+        "type": "object",
+        "properties": {"dialogue": {"type": "string"}},
+        "required": ["dialogue"]
+    }
+),
+
+tool_schema(
+    "update_knowledge",
+    "Insert records into the SQLite table customer_information. REQUIRED: 'records' (list of objects).",
     {
         "type": "object",
         "properties": {
             "records": {
                 "type": "array",
+                "minItems": 1,
                 "items": {
                     "type": "object",
                     "properties": {
@@ -73,8 +101,7 @@ TOOLS = [
                         "customer_sentiment": {"type": "string", "enum": ["happy", "frustrated"]}
                     },
                     "required": ["agent_name", "customer_sentiment"]
-                },
-                "minItems": 1
+                }
             }
         },
         "required": ["records"]
@@ -89,29 +116,60 @@ registry.register("get_joke", get_joke)
 registry.register("extract_name_address_pairs", extract_name_address_pairs)
 registry.register("web_search", web_search)
 registry.register("execute_sql", execute_sql)
-registry.register("insert_records", insert_records)
+registry.register("initialize_db", initialize_db)
+registry.register("load_dialog_file", load_dialog_file)
+registry.register("extract_customer_fields", extract_customer_fields)
+registry.register("update_knowledge", update_knowledge)
 
 def run_once(user_msg: str):
-    resp = call_llm_with_tools(user_msg, TOOLS)
-    msg = resp.choices[0].message
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "You are a strict data pipeline assistant. "
+                "If dialogue is provided, you must:\n"
+                "1) call load_dialog_file if a file is mentioned\n"
+                "2) call extract_customer_fields\n"
+                "3) call update_knowledge with the extracted records\n"
+                "Do not roleplay."
+            )
+        },
+        {"role": "user", "content": user_msg}
+    ]
 
-    if not msg.tool_calls:
-        print("\nAssistant:", msg.content)
-        return
+    for _ in range(5):
+        resp = call_llm_with_tools(messages, TOOLS)
+        msg = resp.choices[0].message
 
-    for tc in msg.tool_calls:
-        result = registry.run_tool_call(tc)
-        print(f"\n[Tool {tc.function.name} result]\n{result}")
-'''
-def ingest_dialogue_file(filepath):
-    with open(filepath, "r") as f:
-        dialogue = f.read()
-    return dialogue
-'''
+        if not msg.tool_calls:
+            print("\nAssistant:", msg.content)
+            return
+
+        # ✅ append the assistant message that contains tool_calls
+        messages.append(msg)
+
+        for tc in msg.tool_calls:
+            result = registry.run_tool_call(tc)
+            print(f"\n[Tool {tc.function.name} result]\n{result}")
+
+            tool_call_id = getattr(tc, "id", None)
+            if tool_call_id is None and isinstance(tc, dict):
+                tool_call_id = tc.get("id")
+            if tool_call_id is None:
+                raise RuntimeError(f"Tool call missing id: {tc}")
+
+            messages.append({
+                "role": "tool",
+                "tool_call_id": tool_call_id,
+                "content": str(result)
+            })
+
+    print("\nAssistant: Stopped after max tool steps.")
+    
 if __name__ == "__main__":
     print("Toolbelt Assistant. Type 'quit' to exit.\n")
     while True:
         user = input("You: ").strip()
-        if user.lower() in {"quit","exit"}:
+        if user.lower() in {"quit", "exit"}:
             break
         run_once(user)
