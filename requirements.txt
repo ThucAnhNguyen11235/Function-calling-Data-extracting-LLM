@@ -1,0 +1,7 @@
+openai
+python-dotenv
+requests
+matplotlib
+pydantic
+tavily-python
+pyyaml

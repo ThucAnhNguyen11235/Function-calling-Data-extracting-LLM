@@ -1,0 +1,7 @@
+Extract customer support information and insert it into the database:
+
+Agent: Hi this is John.
+Customer: I can't log in. My email is jane@email.com.
+Customer: I'm really frustrated.
+Agent: I fixed it.
+Customer: Thanks!
